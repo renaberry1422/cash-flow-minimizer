@@ -7,6 +7,10 @@
 #include <string>
 #include <vector>
 
+// In --friends mode, from/to are CUNY-style IDs: CUNY_BASE + 4 random digits (24040000..24049999).
+// Array slot for an ID = id - CUNY_BASE.
+constexpr int32_t CUNY_BASE = 24040000;
+
 struct Txn {
     int64_t cents;   // amount in whole cents (never double)
     int64_t ts;      // timestamp, seconds since start of the trading window

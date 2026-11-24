@@ -6,6 +6,9 @@
 //   friends mode:         ./generate 1000000 200000 42 data_friends_1M.bin --friends
 //   small, with a CSV to open in Excel:  ./generate 1000 40 42 data_1k.bin --friends --csv
 //
+// In friends mode every person gets a CUNY-style ID: 2404 followed by 4 random digits (24040000-24049999),
+// so at most 10,000 different people are possible. The ID is stored directly in the from/to fields.
+//
 // Bank mode:    a few big banks do most of the trading (Zipf), amounts are log-normal.
 // Friends mode: people are split into friend groups of 3-8. Every payment is between two
 //               friends in the SAME group, for lunch, transport, events, groceries, or a
@@ -39,6 +42,10 @@ int main(int argc, char** argv) {
     }
     if (parties < 2 || (friends && parties < 3)) { cerr << "need at least 2 parties (3 for --friends)\n"; return 1; }
 
+    if (friends && parties > 10000) {
+        cerr << "friends mode uses IDs 2404 + 4 random digits, so at most 10000 people are possible\n";
+        return 1;
+    }
     mt19937_64 rng(seed);                           // fixed seed => identical data every time
     vector<Txn> v(N);
 
@@ -72,6 +79,12 @@ int main(int argc, char** argv) {
             groups.emplace_back(people.begin() + i, people.begin() + i + s);
             i += s;
         }
+        // 1b) give each person a unique random CUNY-style ID: 2404 + 4 random digits
+        vector<int32_t> suffix(10000);
+        iota(suffix.begin(), suffix.end(), 0);
+        shuffle(suffix.begin(), suffix.end(), rng);
+        vector<int32_t> pid(parties);
+        for (uint32_t i = 0; i < parties; ++i) pid[i] = CUNY_BASE + suffix[i];
         // 2) activity categories: weight, median cents, log-normal spread
         const double catW[6]   = {0.35, 0.20, 0.20, 0.15, 0.05, 0.05};
         const double median[6] = {1500, 1200, 4000, 3500, 80000, 2500};
@@ -90,7 +103,7 @@ int main(int argc, char** argv) {
             int64_t c = (unit(rng) < 0.7) ? (int64_t)llround(dollars) * 100      // people like round numbers
                                           : (int64_t)llround(dollars * 100);
             c = max<int64_t>(c, 100);                                            // at least $1
-            v[i] = Txn{c, when(rng), (int32_t)i, g[a], g[b], cat};
+            v[i] = Txn{c, when(rng), (int32_t)i, pid[g[a]], pid[g[b]], cat};
         }
     }
 
@@ -100,7 +113,7 @@ int main(int argc, char** argv) {
     if (csv) {
         string cp = out.substr(0, out.rfind('.')) + ".csv";
         FILE* f = fopen(cp.c_str(), "w");
-        fprintf(f, "id,from,to,cents,ts,category\n");
+        fprintf(f, friends ? "id,from_id,to_id,cents,ts,category\n" : "id,from,to,cents,ts,category\n");
         for (auto& t : v)
             fprintf(f, "%d,%d,%d,%lld,%lld,%s\n", t.id, t.from, t.to, (long long)t.cents, (long long)t.ts,
                     friends ? CAT_NAME[t.cat] : "n/a");
@@ -109,12 +122,15 @@ int main(int argc, char** argv) {
 
     // ---- sanity checks: reload from disk and verify the dataset rules ----
     Header h2; auto r = loadTxns(out, h2);
-    vector<long long> net(parties, 0);
+    const int32_t off = friends ? CUNY_BASE : 0;           // CUNY ID -> slot 0..9999
+    const size_t span = friends ? 10000 : parties;
+    vector<long long> net(span, 0);
     bool ok = (r.size() == N);
     for (auto& t : r) {
-        ok = ok && t.from != t.to && t.cents > 0 && t.from >= 0 && t.to >= 0
-                && (uint32_t)t.from < parties && (uint32_t)t.to < parties;
-        net[t.to] += t.cents; net[t.from] -= t.cents;
+        int64_t fi = (int64_t)t.from - off, ti = (int64_t)t.to - off;
+        ok = ok && t.from != t.to && t.cents > 0 && fi >= 0 && ti >= 0
+                && (uint64_t)fi < span && (uint64_t)ti < span;
+        if (ok) { net[ti] += t.cents; net[fi] -= t.cents; }
     }
     long long total = 0; size_t nonzero = 0;
     for (auto x : net) { total += x; nonzero += (x != 0); }
