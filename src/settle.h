@@ -92,9 +92,13 @@ inline int exactMinPayments(const std::vector<long long>& bal) {
     std::vector<long long> sum((size_t)1 << n, 0);                  // sum[mask] = total balance of the people in the subset
     std::vector<int> dp((size_t)1 << n, 0);                         // dp[mask] = most zero-sum groups inside the subset
     for (size_t m = 1; m < ((size_t)1 << n); ++m) {                 // every non-empty subset (a bit pattern: bit i set = person i included)
-        sum[m] = sum[m & (m - 1)] + bal[(size_t)__builtin_ctzll((unsigned long long)m)];   // subset sum = (subset without its lowest member) + that member
-        for (int i = 0; i < n; ++i)                                 // try removing each member in turn
-            if (m >> i & 1) dp[m] = std::max(dp[m], dp[m ^ ((size_t)1 << i)]);   // the best result of the smaller subset is also valid here
+        int low = -1;                                               // position of the lowest person in this subset (-1 = not found yet)
+        for (int i = 0; i < n; ++i)                                 // look at each person in turn
+            if (m >> i & 1) {                                       // is person i in this subset?
+                if (low < 0) low = i;                               // the first one we meet is the lowest member
+                dp[m] = std::max(dp[m], dp[m ^ ((size_t)1 << i)]);  // the best result of the subset without person i is also valid here
+            }                                                       // end of the membership test
+        sum[m] = sum[m & (m - 1)] + bal[(size_t)low];               // subset sum = (subset without its lowest member) + that member
         if (sum[m] == 0) dp[m]++;                                   // this whole subset cancels out: that is one more group
     }                                                               // end of the loop
     return n - dp[((size_t)1 << n) - 1];                            // people minus groups = fewest payments
