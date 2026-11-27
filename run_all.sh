@@ -1,20 +1,20 @@
 #!/bin/bash
-# Generates the datasets ONCE (skips any that already exist), runs the correctness tests,
-# then runs both benchmark programs. Results land in ./results as CSV files.
-#   ./run_all.sh              full run (5 repeats per measurement)
-#   REPEATS=1 ./run_all.sh    quick smoke test
-set -e
-cd "$(dirname "$0")"
-REPEATS=${REPEATS:-5}
-mkdir -p data results
-[ -f data/friends_1k.bin ]   || ./bin/generate 1000    200   42 data/friends_1k.bin   --friends --csv
-[ -f data/friends_10k.bin ]  || ./bin/generate 10000   2000  42 data/friends_10k.bin  --friends
-[ -f data/friends_100k.bin ] || ./bin/generate 100000  5000  42 data/friends_100k.bin --friends
-[ -f data/friends_1M.bin ]   || ./bin/generate 1000000 10000 42 data/friends_1M.bin   --friends
+# run_all.sh - generates the datasets ONCE (skips any that already exist), runs the tests, then both benchmarks.
+#   bash run_all.sh              full run (5 repeats per measurement)
+#   REPEATS=1 bash run_all.sh    quick smoke test
+set -e                                                              # stop at the first error
+cd "$(dirname "$0")"                                                # work from the folder this script lives in
+REPEATS=${REPEATS:-5}                                               # repeats per measurement (default 5)
+mkdir -p data results                                               # folders for the data and the results
+[ -f data/friends_1k.bin ]   || ./bin/generate 1000    200    42 data/friends_1k.bin   --csv    # people = about 1/5 of the transactions
+[ -f data/friends_10k.bin ]  || ./bin/generate 10000   2000   42 data/friends_10k.bin
+[ -f data/friends_100k.bin ] || ./bin/generate 100000  20000  42 data/friends_100k.bin
+[ -f data/friends_1M.bin ]   || ./bin/generate 1000000 100000 42 data/friends_1M.bin
+[ -f data/random_100k.bin ]  || ./bin/generate 100000  20000  42 data/random_100k.bin --random    # anyone can owe anyone (one big network)
 
-./bin/tests
+./bin/tests                                                         # check correctness BEFORE trusting any timing
 
-FILES="data/friends_1k.bin data/friends_10k.bin data/friends_100k.bin data/friends_1M.bin"
-./bin/bench_ops         $FILES --repeats $REPEATS --out results
-./bin/bench_sort_settle $FILES --repeats $REPEATS --out results
-echo "all done: see the CSV files in ./results"
+FILES="data/friends_1k.bin data/friends_10k.bin data/friends_100k.bin data/friends_1M.bin"   # the four standard sizes
+./bin/bench_ops         $FILES --repeats $REPEATS --out results     # insert / delete / search / CUNY ID search timings
+./bin/bench_sort_settle $FILES data/random_100k.bin --repeats $REPEATS --out results   # sorting and settlement timings
+echo "all done: see the CSV files in ./results"                     # finished

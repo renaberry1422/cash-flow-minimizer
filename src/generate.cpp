@@ -1,147 +1,139 @@
 // generate.cpp - builds the transaction dataset ONCE and saves it to disk.
-//
 // Build:  g++ -std=c++17 -O2 generate.cpp -o generate
-// Run:    ./generate N parties seed out.bin [--friends] [--csv]
-//   bank mode (default):  ./generate 1000000 1000 42 data_bank_1M.bin
-//   friends mode:         ./generate 1000000 200000 42 data_friends_1M.bin --friends
-//   small, with a CSV to open in Excel:  ./generate 1000 40 42 data_1k.bin --friends --csv
-//
-// In friends mode every person gets a CUNY-style ID: 2404 followed by 4 random digits (24040000-24049999),
-// so at most 10,000 different people are possible. The ID is stored directly in the from/to fields.
-//
-// Bank mode:    a few big banks do most of the trading (Zipf), amounts are log-normal.
-// Friends mode: people are split into friend groups of 3-8. Every payment is between two
-//               friends in the SAME group, for lunch, transport, events, groceries, or a
-//               rent share, with amounts that match the activity (small, often whole dollars).
-//               Many groups together give a payment-app-sized dataset (millions of records),
-//               and each group is a small, independent settlement problem.
-#include <algorithm>
-#include <cmath>
-#include <cstdlib>
-#include <iostream>
-#include <numeric>
-#include <random>
-#include "txn_io.h"
-using namespace std;
+// Run:    ./generate N people seed out.bin [--random] [--narrow] [--csv]
+//   ./generate 1000000 100000 42 data/friends_1M.bin          friend groups (default), 100,000 people
+//   ./generate 1000 200 42 data/friends_1k.bin --csv           also writes friends_1k.csv you can open in Excel
+//   --random  any person can owe any other person (the professor's description, one big connected network)
+//   --narrow  use CUNY IDs 24000000-24499999 only (fewer IDs = more repeat transactions per person)
+#include <algorithm>                                                // std::shuffle, std::min, std::max, std::max_element
+#include <cmath>                                                    // log() and llround()
+#include <cstdlib>                                                  // strtoull / strtoul convert text to numbers
+#include <iostream>                                                 // cout / cerr for printing messages
+#include <numeric>                                                  // std::iota fills a list with consecutive numbers
+#include <random>                                                   // random number generators and distributions
+#include "txn_io.h"                                                 // our Txn record and the save/load functions
+using namespace std;                                                // lets us write vector instead of std::vector, and so on
 
-static const char* CAT_NAME[6] = {"lunch", "transport", "event", "groceries", "rent_share", "other"};
+int main(int argc, char** argv) {                                   // program starts here; argv holds the words typed after ./generate
+    if (argc < 5) {                                                 // we need: program, N, people, seed, outfile
+        cerr << "usage: " << argv[0] << " N people seed out.bin [--random] [--narrow] [--csv]\n";   // show how to use the program
+        return 1;                                                   // exit with an error code
+    }                                                               // end of the usage check
+    const uint64_t N = strtoull(argv[1], nullptr, 10);              // 1st argument: how many transactions to create
+    const uint32_t people = (uint32_t)strtoul(argv[2], nullptr, 10);// 2nd argument: how many different CUNY IDs (people) take part
+    const uint64_t seed = strtoull(argv[3], nullptr, 10);           // 3rd argument: the random seed (for example 42)
+    const string out = argv[4];                                     // 4th argument: the output file name
+    bool csv = false, randomMode = false, narrow = false;           // option flags, all off until we see them
+    for (int i = 5; i < argc; ++i) {                                // look at every extra argument after the 4 required ones
+        string a = argv[i];                                         // the current extra argument
+        if (a == "--csv") csv = true;                               // also write a CSV file
+        if (a == "--random") randomMode = true;                     // use random pairs instead of friend groups
+        if (a == "--narrow") narrow = true;                         // use the narrower CUNY ID range
+    }                                                               // end of option parsing
+    const int32_t idMax = narrow ? CUNY_ID_MAX_NARROW : CUNY_ID_MAX;// largest ID we may hand out
+    const uint32_t idCount = (uint32_t)(idMax - CUNY_ID_MIN + 1);   // how many different IDs are available in the chosen range
+    if (people < (randomMode ? 2u : 3u)) { cerr << "need at least 2 people (3 for friend groups)\n"; return 1; }   // too few people to make payments
+    if (people > idCount) { cerr << "only " << idCount << " different IDs exist in that range\n"; return 1; }       // cannot give out more unique IDs than exist
 
-int main(int argc, char** argv) {
-    if (argc < 5) {
-        cerr << "usage: " << argv[0] << " N parties seed out.bin [--friends] [--csv]\n";
-        return 1;
-    }
-    const uint64_t N = strtoull(argv[1], nullptr, 10);
-    const uint32_t parties = (uint32_t)strtoul(argv[2], nullptr, 10);
-    const uint64_t seed = strtoull(argv[3], nullptr, 10);
-    const string out = argv[4];
-    bool csv = false, friends = false;
-    for (int i = 5; i < argc; ++i) {
-        if (string(argv[i]) == "--csv") csv = true;
-        if (string(argv[i]) == "--friends") friends = true;
-    }
-    if (parties < 2 || (friends && parties < 3)) { cerr << "need at least 2 parties (3 for --friends)\n"; return 1; }
+    mt19937_64 rng(seed);                                           // the random number generator; the same seed gives identical data every run
+    vector<int32_t> pool(idCount);                                  // list of every possible CUNY ID in the range
+    iota(pool.begin(), pool.end(), CUNY_ID_MIN);                    // fill it with 24000000, 24000001, ...
+    shuffle(pool.begin(), pool.end(), rng);                         // mix them randomly
+    pool.resize(people);                                            // keep only the first `people` IDs: these are our unique random CUNY IDs
 
-    if (friends && parties > 10000) {
-        cerr << "friends mode uses IDs 2404 + 4 random digits, so at most 10000 people are possible\n";
-        return 1;
-    }
-    mt19937_64 rng(seed);                           // fixed seed => identical data every time
-    vector<Txn> v(N);
+    // Category settings, in the same order as categoryName(): how often it happens, typical amount in cents, and spread.
+    const double catW[NUM_CATEGORIES]   = {0.24, 0.09, 0.11, 0.13, 0.04, 0.10, 0.08, 0.04, 0.03, 0.04, 0.03, 0.05, 0.02};   // frequency of each category (adds to 1.0)
+    const double median[NUM_CATEGORIES] = {1800, 700, 3800, 1600, 3000, 4500, 1400, 15000, 65000, 6000, 1200, 3500, 2500};   // typical amount in cents ($18, $7, $38, ...)
+    const double sigma[NUM_CATEGORIES]  = {0.5, 0.4, 0.6, 0.6, 0.5, 0.7, 0.4, 0.8, 0.5, 0.5, 0.3, 0.8, 0.8};                 // how spread out the amounts are
+    discrete_distribution<int> pickCat(catW, catW + NUM_CATEGORIES);// picks a category number using the frequencies above
+    uniform_real_distribution<double> unit(0.0, 1.0);               // random number between 0 and 1 (used for the "round dollars" rule)
+    uniform_int_distribution<int64_t> when(0, SECONDS_PER_YEAR - 1);// a random second inside the one-year window
 
-    if (!friends) {
-        // ---------------- bank mode ----------------
-        vector<double> w(parties);
-        for (uint32_t i = 0; i < parties; ++i) w[i] = 1.0 / (i + 1);
-        discrete_distribution<int> pickBank(w.begin(), w.end());
-        lognormal_distribution<double> amount(log(1'000'000.0), 1.5);   // median $10,000
-        uniform_int_distribution<int64_t> when(0, 30LL * 24 * 3600 - 1);
-        for (uint64_t i = 0; i < N; ++i) {
-            int a = pickBank(rng), b = pickBank(rng);
-            while (b == a) b = pickBank(rng);
-            int64_t c = clamp<int64_t>((int64_t)amount(rng), 100, 10'000'000'000LL);
-            v[i] = Txn{c, when(rng), (int32_t)i, a, b, 0};
-        }
-    } else {
-        // ---------------- friends mode ----------------
-        // 1) shuffle people, then cut them into groups of 3..8
-        vector<int> people(parties);
-        iota(people.begin(), people.end(), 0);
-        shuffle(people.begin(), people.end(), rng);
-        vector<vector<int>> groups;
-        uniform_int_distribution<int> gsize(3, 8);
-        for (size_t i = 0; i < people.size();) {
-            size_t s = min<size_t>(gsize(rng), people.size() - i);
-            if (s < 3 && !groups.empty()) {                      // leftover 1-2 people join the last group
-                for (size_t k = 0; k < s; ++k) groups.back().push_back(people[i + k]);
-                break;
-            }
-            groups.emplace_back(people.begin() + i, people.begin() + i + s);
-            i += s;
-        }
-        // 1b) give each person a unique random CUNY-style ID: 2404 + 4 random digits
-        vector<int32_t> suffix(10000);
-        iota(suffix.begin(), suffix.end(), 0);
-        shuffle(suffix.begin(), suffix.end(), rng);
-        vector<int32_t> pid(parties);
-        for (uint32_t i = 0; i < parties; ++i) pid[i] = CUNY_BASE + suffix[i];
-        // 2) activity categories: weight, median cents, log-normal spread
-        const double catW[6]   = {0.35, 0.20, 0.20, 0.15, 0.05, 0.05};
-        const double median[6] = {1500, 1200, 4000, 3500, 80000, 2500};
-        const double sigma[6]  = {0.5,  0.6,  0.6,  0.6,  0.4,   0.8};
-        discrete_distribution<int> pickCat(catW, catW + 6);
-        uniform_int_distribution<size_t> pickGroup(0, groups.size() - 1);
-        uniform_real_distribution<double> unit(0.0, 1.0);
-        uniform_int_distribution<int64_t> when(0, 365LL * 24 * 3600 - 1);   // one year
-        for (uint64_t i = 0; i < N; ++i) {
-            auto& g = groups[pickGroup(rng)];
-            uniform_int_distribution<size_t> pm(0, g.size() - 1);
-            size_t a = pm(rng), b = pm(rng);
-            while (b == a) b = pm(rng);
-            int cat = pickCat(rng);
-            double dollars = lognormal_distribution<double>(log(median[cat]), sigma[cat])(rng) / 100.0;
-            int64_t c = (unit(rng) < 0.7) ? (int64_t)llround(dollars) * 100      // people like round numbers
-                                          : (int64_t)llround(dollars * 100);
-            c = max<int64_t>(c, 100);                                            // at least $1
-            v[i] = Txn{c, when(rng), (int32_t)i, pid[g[a]], pid[g[b]], cat};
-        }
-    }
+    vector<Txn> v(N);                                               // the list that will hold all N transactions
 
-    Header h; h.n = N; h.banks = parties; h.seed = seed;     // "banks" field = number of parties
-    saveTxns(out, h, v);
+    // Fills in the amount, time and category of transaction i; the caller sets who owes whom.
+    auto fill = [&](uint64_t i, int32_t from, int32_t to) {         // from/to are CUNY IDs
+        int cat = pickCat(rng);                                     // pick a category (food, rides, events, ...)
+        double dollars = lognormal_distribution<double>(log(median[cat]), sigma[cat])(rng) / 100.0;   // random amount around the category's typical price
+        int64_t c = (unit(rng) < 0.7) ? (int64_t)llround(dollars) * 100   // 70% of the time: whole dollars (people like round numbers)
+                                      : (int64_t)llround(dollars * 100);  // other 30%: exact cents
+        c = max<int64_t>(c, 100);                                   // never less than $1.00 (100 cents)
+        v[i] = Txn{c, EPOCH_START + when(rng), (int32_t)i, from, to, cat};   // store cents, Unix time, id, who owes, who is owed, category
+    };                                                              // end of the fill helper
 
-    if (csv) {
-        string cp = out.substr(0, out.rfind('.')) + ".csv";
-        FILE* f = fopen(cp.c_str(), "w");
-        fprintf(f, friends ? "id,from_id,to_id,cents,ts,category\n" : "id,from,to,cents,ts,category\n");
-        for (auto& t : v)
-            fprintf(f, "%d,%d,%d,%lld,%lld,%s\n", t.id, t.from, t.to, (long long)t.cents, (long long)t.ts,
-                    friends ? CAT_NAME[t.cat] : "n/a");
-        fclose(f);
-    }
+    if (randomMode) {                                               // ===== random mode: anyone can owe anyone =====
+        uniform_int_distribution<size_t> pick(0, pool.size() - 1);  // picks a random position in the ID list
+        for (uint64_t i = 0; i < N; ++i) {                          // create transaction number i
+            size_t a = pick(rng), b = pick(rng);                    // pick two people
+            while (b == a) b = pick(rng);                           // if it is the same person, pick again (from and to must differ)
+            fill(i, pool[a], pool[b]);                              // build the record using their CUNY IDs
+        }                                                           // end of the random-mode loop
+    } else {                                                        // ===== friend-group mode =====
+        vector<vector<int32_t>> groups;                             // a list of friend groups; each group is a list of CUNY IDs
+        uniform_int_distribution<int> gsize(3, 8);                  // each group has 3 to 8 people
+        for (size_t i = 0; i < pool.size();) {                      // walk through the shuffled IDs, cutting off one group at a time
+            size_t s = min<size_t>(gsize(rng), pool.size() - i);    // choose a group size, but never more people than remain
+            if (s < 3 && !groups.empty()) {                         // 1-2 leftover people would be too few for a group
+                for (size_t k = 0; k < s; ++k) groups.back().push_back(pool[i + k]);   // add them to the previous group instead
+                break;                                              // everyone is placed, so stop
+            }                                                       // end of the leftover case
+            groups.emplace_back(pool.begin() + (long)i, pool.begin() + (long)(i + s));   // create a new group from the next s IDs
+            i += s;                                                 // move past the people we just grouped
+        }                                                           // end of the grouping loop
+        uniform_int_distribution<size_t> pickGroup(0, groups.size() - 1);   // picks any group with equal chance
+        for (uint64_t i = 0; i < N; ++i) {                          // create transaction number i
+            auto& g = groups[pickGroup(rng)];                       // choose a random friend group for this transaction
+            uniform_int_distribution<size_t> pm(0, g.size() - 1);   // picks a member position inside that group
+            size_t a = pm(rng), b = pm(rng);                        // pick two members
+            while (b == a) b = pm(rng);                             // if it is the same person, pick again (from and to must differ)
+            fill(i, g[a], g[b]);                                    // build the record using their CUNY IDs
+        }                                                           // end of the friend-group loop
+    }                                                               // end of the mode choice
 
-    // ---- sanity checks: reload from disk and verify the dataset rules ----
-    Header h2; auto r = loadTxns(out, h2);
-    const int32_t off = friends ? CUNY_BASE : 0;           // CUNY ID -> slot 0..9999
-    const size_t span = friends ? 10000 : parties;
-    vector<long long> net(span, 0);
-    bool ok = (r.size() == N);
-    for (auto& t : r) {
-        int64_t fi = (int64_t)t.from - off, ti = (int64_t)t.to - off;
-        ok = ok && t.from != t.to && t.cents > 0 && fi >= 0 && ti >= 0
-                && (uint64_t)fi < span && (uint64_t)ti < span;
-        if (ok) { net[ti] += t.cents; net[fi] -= t.cents; }
-    }
-    long long total = 0; size_t nonzero = 0;
-    for (auto x : net) { total += x; nonzero += (x != 0); }
+    Header h; h.n = N; h.people = people; h.mode = randomMode ? 1 : 0; h.seed = seed;   // fill in the file header
+    saveTxns(out, h, v);                                            // write the header and all transactions to the .bin file
 
-    cout << "mode: " << (friends ? "friends" : "bank") << "\n"
-         << "wrote " << out << ": " << N << " transactions, " << parties << " parties, seed " << seed << "\n"
-         << "file size: " << (sizeof(Header) + N * sizeof(Txn)) / (1024.0 * 1024.0) << " MB\n"
-         << "rules ok (no self-pay, ids/amounts valid): " << (ok ? "yes" : "NO") << "\n"
-         << "sum of all net balances: " << total << " (must be 0)\n"
-         << "parties with nonzero net balance: " << nonzero << " of " << parties << "\n"
-         << "largest creditor: " << *max_element(net.begin(), net.end()) / 100.0 << "  largest debtor: "
-         << *min_element(net.begin(), net.end()) / 100.0 << "\n";
-    return (ok && total == 0) ? 0 : 2;
-}
+    if (csv) {                                                      // only if --csv was requested
+        string cp = out.substr(0, out.rfind('.')) + ".csv";         // CSV name = same as the .bin name but ending in .csv
+        FILE* f = fopen(cp.c_str(), "w");                           // open the CSV file for writing as text
+        fprintf(f, "id,from_cuny_id,to_cuny_id,amount_cents,amount_usd,unix_time,datetime_utc,category\n");   // first row: the column names
+        for (auto& t : v)                                           // write one row per transaction
+            fprintf(f, "%d,%d,%d,%lld,%lld.%02lld,%lld,%s,%s\n",   // id, from ID, to ID, cents, dollars.cents, epoch time, readable time, category
+                    t.id, t.from_cuny, t.to_cuny, (long long)t.cents, (long long)(t.cents / 100), (long long)(t.cents % 100),   // the numbers
+                    (long long)t.ts, formatEpochUtc(t.ts).c_str(), categoryName(t.cat));   // epoch time, readable time, category name
+        fclose(f);                                                  // close the CSV file
+    }                                                               // end of the CSV section
+
+    // ---- sanity checks: reload from disk and verify every rule ----
+    Header h2; auto r = loadTxns(out, h2);                          // read back the file we just wrote, to test the saved copy
+    vector<long long> net(ID_SPAN, 0);                              // net[slot] = running balance of a person; slot = id - CUNY_ID_MIN
+    vector<size_t> catCount(NUM_CATEGORIES, 0);                     // how many transactions fall in each category
+    bool ok = (r.size() == N);                                      // check 1: we got back exactly N transactions
+    for (auto& t : r) {                                             // check every transaction
+        ok = ok && isValidCunyId(t.from_cuny) && isValidCunyId(t.to_cuny)   // both CUNY IDs must be inside 24000000..24999999
+                && t.from_cuny != t.to_cuny                         // nobody owes themselves
+                && t.cents > 0                                      // the amount is positive
+                && t.ts >= EPOCH_START && t.ts < EPOCH_START + SECONDS_PER_YEAR   // the Unix time is inside the one-year window
+                && t.cat >= 0 && t.cat < NUM_CATEGORIES;            // the category number exists
+        if (ok) {                                                   // only do the bookkeeping while everything is valid
+            net[(size_t)(t.to_cuny - CUNY_ID_MIN)] += t.cents;      // the person who is owed gains
+            net[(size_t)(t.from_cuny - CUNY_ID_MIN)] -= t.cents;    // the person who owes loses
+            ++catCount[(size_t)t.cat];                              // count this category
+        }                                                           // end of the bookkeeping
+    }                                                               // end of the checking loop
+    long long total = 0; size_t nonzero = 0;                        // total of all balances, and how many people end with a nonzero balance
+    for (auto x : net) { total += x; nonzero += (x != 0); }         // add up every balance and count the nonzero ones
+
+    cout << "mode: " << (randomMode ? "random pairs" : "friend groups") << (narrow ? ", narrow ID range" : "") << "\n"   // which mode ran
+         << "wrote " << out << ": " << N << " transactions, " << people << " people, seed " << seed << "\n"           // what was created
+         << "file size: " << (sizeof(Header) + N * sizeof(Txn)) / (1024.0 * 1024.0) << " MB\n"                         // size in megabytes
+         << "rules ok (valid CUNY IDs, from != to, amounts > 0, Unix times, categories): " << (ok ? "yes" : "NO") << "\n"   // did every rule hold?
+         << "sum of all net balances: " << total << " (must be 0)\n"                                                    // money only moves around, so this is 0
+         << "people with a nonzero net balance: " << nonzero << " of " << people << "\n"                                // who still owes or is owed
+         << "largest creditor: " << *max_element(net.begin(), net.end()) / 100.0                                       // biggest positive balance, dollars
+         << "  largest debtor: " << *min_element(net.begin(), net.end()) / 100.0 << "\n"                               // biggest negative balance, dollars
+         << "transactions per category:";                                                                              // start of the category list
+    for (int c = 0; c < NUM_CATEGORIES; ++c) cout << " " << categoryName(c) << "=" << catCount[(size_t)c];            // print each category and its count
+    cout << "\n";                                                   // end the line
+    return (ok && total == 0) ? 0 : 2;                              // exit 0 if every check passed, otherwise 2
+}                                                                   // end of main
