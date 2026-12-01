@@ -66,7 +66,7 @@ double benchStore(const vector<Txn>& data, const Emit& emit, int reps) {
     }                                                               // end of the repeats
     emit("insert", S::name(), N, medianOf(t));                      // record the median
 
-    t.clear();                                                      // ---- DELETE D random records
+    t.clear();                                                     
     for (int r = 0; r < reps; ++r) {                                // repeat for a stable median
         unique_ptr<S> s(new S);                                     // fresh store
         for (const Txn& x : ins) s->insert(x);                      // fill it OUTSIDE the timer
