@@ -4,7 +4,7 @@
 //   naiveQuickSort last-element pivot (worst-case demo)      O(n^2) on sorted / all-equal input
 //   mergeSort      O(n log n) guaranteed, O(n) extra space
 //   heapSort       O(n log n) guaranteed, in place
-//   radixSort      (NOT taught in class) O(n * digits), no comparisons at all; keys must be >= 0
+//   radixSort      O(n * digits), no comparisons at all; keys must be >= 0
 #pragma once                                                        // include this file only once per program
 #include <algorithm>                                                // std::swap, std::copy, std::sort (reference only)
 #include <cstdint>                                                  // int64_t, uint64_t
