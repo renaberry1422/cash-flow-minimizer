@@ -112,7 +112,7 @@ static void doSort(Database& db) {
             else ok = ok && (byTime ? isSortedBy(work, ByTime{}) : isSortedBy(work, ByAmount{}));   // verify the order
             if (r == 2) result = work;                              // keep the final result
         }                                                           // end of the repeats
-        printf("  %-12s %12.3f   %s%s\n", a.name, medianOf(t), ok ? "yes" : "NO", a.taught ? "" : "   (extra: not taught in class)");   // one table row
+        printf("  %-12s %12.3f   %s%s\n", a.name, medianOf(t), ok ? "yes" : "NO", a.taught ? "" : "              // one table row
     }                                                               // end of the algorithm loop
     printf("\nFirst 10 transactions sorted by %s, %s:\n", byTime ? "time" : "amount", desc ? "high to low" : "low to high");   // heading for the result
     printFirst(result, 10);                                         // show the top of the sorted list
