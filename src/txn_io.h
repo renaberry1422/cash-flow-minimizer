@@ -74,7 +74,7 @@ inline void saveTxns(const std::string& path, const Header& h, const std::vector
     if (!f) throw std::runtime_error("cannot open " + path);        // stop with a message if the file cannot be created
     std::fwrite(&h, sizeof h, 1, f);                                // write the header first
     std::fwrite(v.data(), sizeof(Txn), v.size(), f);                // then write every record in one block
-    std::fclose(f);                                                 
+    std::fclose(f);                                               
 }                                                                   // end of saveTxns
 
 inline std::vector<Txn> loadTxns(const std::string& path, Header& h) {   // reads a saved file back into memory
