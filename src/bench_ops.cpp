@@ -1,6 +1,6 @@
 // bench_ops.cpp - PARTNER A. Times insert / delete / search on every data structure, plus the CUNY ID search (3 algorithms).
 // Build: g++ -std=c++17 -O2 bench_ops.cpp -o bench_ops
-// Run:   ./bench_ops data/friends_1k.bin data/friends_10k.bin ... [--repeats 5] [--out results]
+// Run:   ./bench_ops data/club_1k.bin data/club_10k.bin ... [--repeats 5] [--out results]
 // Output: results/ops_results.csv   (experiment, structure, N, ops, median_ms, per_op_us)
 // Fair-timing rules: records are inserted in SHUFFLED order; each store is built OUTSIDE the timer; every experiment is repeated
 // and the median is kept. Structures whose delete/search is O(n) get a smaller workload (1M records would take hours otherwise),
@@ -66,7 +66,7 @@ double benchStore(const vector<Txn>& data, const Emit& emit, int reps) {
     }                                                               // end of the repeats
     emit("insert", S::name(), N, medianOf(t));                      // record the median
 
-    t.clear();                                                     
+    t.clear();                                                      // ---- DELETE D random records
     for (int r = 0; r < reps; ++r) {                                // repeat for a stable median
         unique_ptr<S> s(new S);                                     // fresh store
         for (const Txn& x : ins) s->insert(x);                      // fill it OUTSIDE the timer

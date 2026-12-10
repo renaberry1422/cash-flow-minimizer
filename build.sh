@@ -7,4 +7,6 @@ for p in generate menu bench_ops bench_sort_settle tests; do        # every prog
     echo "compiling $p ..."                                         # progress message
     g++ -std=c++17 -O2 -Wall src/$p.cpp -o bin/$p                   # compile with optimization (-O2) and warnings (-Wall)
 done                                                                # end of the loop
+echo "compiling api (used by the web page) ..."                     # the program the XAMPP page calls
+g++ -std=c++17 -O2 -Wall -static src/api.cpp -o bin/api            # -static puts the C++ runtime inside the .exe so XAMPP can run it without MSYS2
 echo "done: programs are in ./bin"                                  # finished

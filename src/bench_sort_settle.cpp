@@ -1,6 +1,6 @@
 // bench_sort_settle.cpp - PARTNER B. Times the sorting algorithms and the settlement engine.
 // Build: g++ -std=c++17 -O2 bench_sort_settle.cpp -o bench_sort_settle
-// Run:   ./bench_sort_settle data/friends_1k.bin ... [--repeats 5] [--out results] [--worst-max 32000]
+// Run:   ./bench_sort_settle data/club_1k.bin ... [--repeats 5] [--out results] [--worst-max 32000]
 // Output: results/sort_results.csv, results/worstcase.csv, results/settle_results.csv
 #include <cmath>                                                    // log2
 #include <functional>                                               // std::function, to store the sort algorithms in a list

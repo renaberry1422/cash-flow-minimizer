@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<!-- index.html: the page structure. All behavior is in app.js, all looks are in style.css. -->
+<!-- The two fonts come from Google Fonts when you are online; offline the page falls back to rounded system fonts. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CUNY Care Circle | Cash Flow Minimizer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%92%97%3C/text%3E%3C/svg%3E">
+</head>
+<body>
+<div class="app">
+
+  <aside class="rail">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">&#128151;</div>
+      <div>
+        <h1>CUNY Care Circle</h1>
+        <p>students helping students<br>with bills &amp; expenses</p>
+      </div>
+    </div>
+
+    <nav class="menu" aria-label="Sections">
+      <button class="nav active" data-tab="ledger"><span class="ico">&#128210;</span><span class="lbl">Ledger<small>browse all the data</small></span></button>
+      <button class="nav" data-tab="sort"><span class="ico">&#127872;</span><span class="lbl">Sort<small>4 algorithms, timed</small></span></button>
+      <button class="nav" data-tab="search"><span class="ico">&#128269;</span><span class="lbl">Search<small>by CUNY ID</small></span></button>
+      <button class="nav" data-tab="add"><span class="ico">&#128140;</span><span class="lbl">Add<small>a new transaction</small></span></button>
+      <button class="nav" data-tab="lookup"><span class="ico">&#127991;&#65039;</span><span class="lbl">Look up<small>one transaction</small></span></button>
+      <button class="nav" data-tab="stats"><span class="ico">&#127848;</span><span class="lbl">Stats<small>the club at a glance</small></span></button>
+      <button class="nav" data-tab="settle"><span class="ico">&#129689;</span><span class="lbl">Settle<small>fewest payments</small></span></button>
+    </nav>
+
+    <p class="rail-foot">Cash Flow Minimizer &middot; CSCI 377</p>
+  </aside>
+
+  <main class="stage">
+    <header class="hero">
+      <div class="data-pick">
+        <label for="dataset">Data file</label>
+        <select id="dataset"></select>
+      </div>
+      <div id="info" class="stickers"></div>
+    </header>
+
+    <!-- LEDGER: browse the data and grab IDs -->
+    <section id="tab-ledger" class="page active">
+      <h2>The Ledger</h2>
+      <p class="lead">Every transaction in the club, straight from the data file. Tap any CUNY ID or transaction number to copy it (CUNY IDs also drop into the Search box).</p>
+      <div class="controls">
+        <button id="led-prev" class="soft">&#8249; Prev</button>
+        <label class="inline">Page <input id="led-page" class="tiny" inputmode="numeric" value="1"> <span id="led-of" class="muted"></span></label>
+        <button id="led-next" class="soft">Next &#8250;</button>
+        <label class="inline">Show
+          <select id="led-size"><option>24</option><option>48</option><option>96</option></select>
+        </label>
+        <button id="led-shuffle" class="pop">&#127922; Random page</button>
+        <button id="led-copy-cuny" class="soft">Copy CUNY IDs on this page</button>
+        <button id="led-copy-txn" class="soft">Copy transaction numbers</button>
+      </div>
+      <div id="ledger-out" class="out"></div>
+    </section>
+
+    <!-- SORT -->
+    <section id="tab-sort" class="page">
+      <h2>Sort</h2>
+      <p class="lead">Sorts every transaction with four algorithms and times each one. Quicksort, merge sort and heap sort were taught in class; radix sort is the extra one.</p>
+      <div class="controls">
+        <label>Sort by
+          <select id="sort-field"><option value="amount">Amount</option><option value="time">Time (Unix epoch)</option></select>
+        </label>
+        <label>Order
+          <select id="sort-order"><option value="asc">Low to high</option><option value="desc">High to low</option></select>
+        </label>
+        <button id="sort-run" class="pop">Sort</button>
+      </div>
+      <div id="sort-out" class="out"></div>
+    </section>
+
+    <!-- SEARCH -->
+    <section id="tab-search" class="page">
+      <h2>Search by CUNY ID</h2>
+      <p class="lead">Finds every transaction for one member with three algorithms (linear scan, binary search, hash index) and times each one.</p>
+      <div class="controls">
+        <div class="seg" role="group" aria-label="What to show">
+          <button id="seg-owes" class="on" data-mode="owes">Owes</button><button id="seg-owed" data-mode="owed">Is owed</button>
+        </div>
+        <label>CUNY ID
+          <input id="search-id" inputmode="numeric" placeholder="24000000 to 24999999" maxlength="8">
+        </label>
+        <button id="search-run" class="pop">Search</button>
+        <button id="search-random" class="soft" type="button">&#127922; Random member</button>
+      </div>
+      <div id="search-out" class="out"></div>
+    </section>
+
+    <!-- ADD -->
+    <section id="tab-add" class="page">
+      <h2>Add a transaction</h2>
+      <p class="lead">One member helps another with a bill or expense. The time is stamped automatically (Unix epoch).</p>
+      <div class="controls tall">
+        <label>Who owes the money (CUNY ID)
+          <input id="add-from" inputmode="numeric" placeholder="24000000 to 24999999" maxlength="8">
+        </label>
+        <label>Who is owed the money (CUNY ID)
+          <input id="add-to" inputmode="numeric" placeholder="24000000 to 24999999" maxlength="8">
+        </label>
+        <label>Amount in dollars
+          <input id="add-dollars" inputmode="decimal" placeholder="12.50">
+        </label>
+      </div>
+      <p class="mini">Category</p>
+      <div id="add-cats" class="cats"></div>
+      <div class="controls"><button id="add-run" class="pop">Add transaction</button></div>
+      <div id="add-out" class="out"></div>
+      <h3>Transactions you added</h3>
+      <div id="added-out" class="out"></div>
+    </section>
+
+    <!-- LOOK UP -->
+    <section id="tab-lookup" class="page">
+      <h2>Look up a transaction</h2>
+      <p class="lead">Finds one transaction by its number with four algorithms (linear, binary, interpolation, hash table) and times each one.</p>
+      <div class="controls">
+        <label>Transaction number
+          <input id="lookup-id" inputmode="numeric" placeholder="for example 500" maxlength="12">
+        </label>
+        <button id="lookup-run" class="pop">Look up</button>
+        <button id="lookup-random" class="soft" type="button">&#127922; Random one</button>
+      </div>
+      <div id="lookup-out" class="out"></div>
+    </section>
+
+    <!-- STATS -->
+    <section id="tab-stats" class="page">
+      <h2>The club at a glance</h2>
+      <p class="lead">Summary figures for the loaded data: who is owed the most, where the money goes, and how many CUNY IDs have transactions.</p>
+      <div class="controls"><button id="stats-run" class="pop">Show stats</button></div>
+      <div id="stats-out" class="out"></div>
+    </section>
+
+    <!-- SETTLE -->
+    <section id="tab-settle" class="page">
+      <h2>Settle up</h2>
+      <p class="lead">Works out the fewest payments that leave everyone even: net balances, pods (union-find), greedy two-heap payments, and an exact check with dynamic programming on small pods.</p>
+      <div class="controls"><button id="settle-run" class="pop">Settle</button></div>
+      <div id="settle-out" class="out"></div>
+    </section>
+
+    <footer class="foot">
+      <p>Times are the median of several runs measured with C++ <code>std::chrono</code>. Anything faster than a microsecond is shown as 1 &micro;s. Each web request starts a fresh program, so one-time costs such as building an index are shown separately.</p>
+    </footer>
+  </main>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="app.js"></script>
+</body>
+</html>

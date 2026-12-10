@@ -1,19 +1,23 @@
 # Cash Flow Minimizer
 
-Stores up to 1,000,000 debts between people identified by their **CUNY ID** (24000000-24999999), lets you sort,
+Simulates a **CUNY community-aid club**: students join, then help each other with bills and expenses. The club's debts
+between members (identified by their **CUNY ID**, 24000000-24999999) are stored (up to millions of records), and the program lets you sort,
 search, add, look up and summarize them (menu program), times insert / delete / search / sort on five data structures
 and sorting algorithms, and computes the fewest payments that settle everyone (greedy vs exact DP).
 
 **Meaning of a transaction:** `(from_cuny, to_cuny, cents)` = `from_cuny` owes `to_cuny` that amount.
 Net balance = (money others owe you) - (money you owe). Positive = creditor, negative = debtor; all balances sum to 0.
-**Time** is Unix epoch seconds (for example 1794596995 = 2026-11-13 19:09:55 UTC). **13 categories:** food, coffee_snacks,
-groceries, rides, gas_parking, events, entertainment, travel, rent_share, utilities, subscriptions, shopping_gifts, other.
+**Time** is Unix epoch seconds (for example 1794596995 = 2026-11-13 19:09:55 UTC). **11 categories:** food, transportation,
+entertainment, travel, books, childcare, clothes, subscriptions, groceries, utilities, other.
+
+**The data:** members belong to small pods of 3-8 students. In `club_full.bin` all 1,000,000 possible CUNY IDs are members and every
+ID appears at least once as someone who owes and once as someone who is owed, so a search never comes back empty.
 
 ## Presenting order (what to say about each file)
 
 | # | File | One-sentence explanation |
 |---|---|---|
-| 1 | `src/txn_io.h` | The data model: one 32-byte record per transaction, the CUNY ID range, the 13 categories, Unix-time formatting, and save/load of the data file |
+| 1 | `src/txn_io.h` | The data model: one 32-byte record per transaction, the CUNY ID range, the 11 categories, Unix-time formatting, and save/load of the data file |
 | 2 | `src/generate.cpp` | Creates the dataset once with a fixed seed: unique random CUNY IDs, from != to, random amounts per category, Unix times; checks its own output |
 | 3 | `src/bench.h` | The `<chrono>` stopwatch (`timeMs`), the median of repeated runs, and the CSV writer used for every timing |
 | 4 | `src/structures.h` | Array, linked list, hash table, balanced tree, and heap behind one interface (insert / remove / search) |
@@ -37,13 +41,26 @@ REPEATS=1 bash run_all.sh     # quick smoke test
 
 The menu program (needs a data file, so run `run_all.sh` once first, or generate one):
 ```
-./bin/generate 1000 200 42 data/friends_1k.bin --csv       # N, people, seed, file  (--csv also writes a CSV)
-./bin/menu data/friends_1k.bin
-./bin/menu data/friends_1M.bin
+./bin/generate 1000 200 42 data/club_1k.bin --csv       # N, people, seed, file  (--csv also writes a CSV)
+./bin/menu data/club_1k.bin
+./bin/menu data/club_1M.bin
+./bin/generate 2000000 1000000 42 data/club_full.bin     # every CUNY ID is a member (the web page uses this)
 ```
 
 Generator options: `--random` (anyone can owe anyone) and `--narrow` (IDs 24000000-24499999 only, so each ID appears
 in more transactions). Without options you get friend groups of 3-8 people.
+
+## Web page (XAMPP)
+
+`web/` is a pastel browser interface ("CUNY Care Circle") with a Ledger tab for browsing and copying CUNY IDs and transaction numbers, plus Sort, Search, Add (with delete-one), Look up, Stats and Settle. `src/api.cpp` is the C++ front end it calls (it prints
+JSON), and `web/api.php` is the bridge that runs it. Steps:
+
+1. Build and generate data as above (`bash build.sh`, `bash run_all.sh`). This creates `bin/api.exe` and `data/*.bin`.
+2. Copy the `web` folder to `C:\xampp\htdocs\cashflow`.
+3. Open `C:\xampp\htdocs\cashflow\config.php` and check the two paths match your project folder.
+4. Start **Apache** in the XAMPP Control Panel and open http://localhost/cashflow/
+
+Transactions added in the browser are saved next to the data file as `<name>.bin.added`; the generated `.bin` is never changed.
 
 ## Output files (`results/`)
 
@@ -58,4 +75,4 @@ in more transactions). Without options you get friend groups of 3-8 people.
 * In the plots use log-log axes; slope ~1 means O(n), slightly above 1 means O(n log n), 2 means O(n^2).
 * Random data rarely has zero-sum subgroups, so greedy usually equals the optimum. `tests.cpp` contains a small
   example (+6 -4 -2 +5 -5) where greedy needs 4 payments and the exact optimum is 3.
-* Data files made by an older version of `generate` will not load ("bad file header"): regenerate them.
+* Data files made by an older version of `generate` will not load ("bad file header"): delete the old `data/*.bin` and regenerate.
