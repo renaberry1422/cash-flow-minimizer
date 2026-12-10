@@ -1,5 +1,6 @@
 bin/
 data/
+results/
 *.exe
 *.bin
 generate
