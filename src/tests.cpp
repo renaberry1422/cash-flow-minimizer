@@ -35,11 +35,11 @@ static void testModel() {
     CHECK(isValidCunyId(24000000) && isValidCunyId(24999999), "range ends are valid CUNY IDs");   // the professor's range
     CHECK(!isValidCunyId(23999999) && !isValidCunyId(25000000), "IDs outside the range are rejected");   // just outside
     CHECK(ID_SPAN == 1000000, "ID span is one million");            // 24000000..24999999
-    CHECK(string(categoryName(0)) == "food" && string(categoryName(3)) == "rides", "category names");   // spot check
+    CHECK(string(categoryName(0)) == "food" && string(categoryName(1)) == "transportation" && string(categoryName(10)) == "other", "category names");   // spot check
     CHECK(string(categoryName(99)) == "unknown", "bad category number is handled");   // guard
     bool distinct = true;                                           // are all names different?
     for (int a = 0; a < NUM_CATEGORIES; ++a) for (int b = a + 1; b < NUM_CATEGORIES; ++b) distinct = distinct && string(categoryName(a)) != categoryName(b);   // compare pairs
-    CHECK(distinct, "all 13 category names are different");         // result
+    CHECK(distinct, "all 11 category names are different");         // result
     CHECK(formatEpochUtc(0) == "1970-01-01 00:00:00", "epoch 0 is 1970-01-01");   // the origin of Unix time
     CHECK(formatEpochUtc(951782400) == "2000-02-29 00:00:00", "leap day 2000-02-29 formats correctly");   // leap-year handling
     CHECK(formatEpochUtc(1794596995) == "2026-11-13 19:09:55", "the example epoch time from the meeting");   // the professor's number

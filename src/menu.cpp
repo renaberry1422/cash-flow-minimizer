@@ -1,7 +1,7 @@
 // menu.cpp - the interactive program your professor described: a menu where you can sort, search by CUNY ID,
 // add a transaction, look a transaction up, see statistics, and run the settlement. Every algorithm is timed with <chrono>.
 // Build: g++ -std=c++17 -O2 menu.cpp -o menu
-// Run:   ./menu data/friends_1k.bin
+// Run:   ./menu data/club_1k.bin
 //   1 sort (by amount or time, low to high or high to low, with 3 algorithms timed)
 //   2 search by CUNY ID (what the person OWES, or what is OWED to them, with 3 algorithms timed)
 //   3 add a transaction     4 look up a transaction by its id     5 stats on the data     6 settle (minimize payments)
@@ -248,7 +248,7 @@ static void doSettle(Database& db) {
 
 // ---------------------------------------------------------------- main menu loop
 int main(int argc, char** argv) {
-    string path = argc > 1 ? argv[1] : "data/friends_1k.bin";       // which saved dataset to use
+    string path = argc > 1 ? argv[1] : "data/club_1k.bin";       // which saved dataset to use
     Database db;                                                    // the working data
     Header h;                                                       // receives the file header
     try { db.txns = loadTxns(path, h); }                            // load the saved file (it is never regenerated here)

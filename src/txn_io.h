@@ -12,13 +12,13 @@ constexpr int32_t CUNY_ID_MAX_NARROW = 24499999;                    // upper end
 constexpr int32_t ID_SPAN = CUNY_ID_MAX - CUNY_ID_MIN + 1;          // 1,000,000: the array slot of an ID is (id - CUNY_ID_MIN)
 constexpr int64_t EPOCH_START = 1767225600;                         // Unix time of 2026-01-01 00:00:00 UTC; generated times fall in the year after it
 constexpr int64_t SECONDS_PER_YEAR = 365LL * 24 * 3600;             // length of the generated time window in seconds
-constexpr int NUM_CATEGORIES = 13;                                  // how many transaction categories exist
+constexpr int NUM_CATEGORIES = 11;                                  // how many transaction categories exist
 
-// Category numbers 0..12 are stored in each record; this turns a number into a readable name.
+// Category numbers 0..10 are stored in each record; this turns a number into a readable name.
 inline const char* categoryName(int c) {                            // c = category number
     static const char* const names[NUM_CATEGORIES] = {              // one name per category number, in order
-        "food", "coffee_snacks", "groceries", "rides", "gas_parking", "events", "entertainment",   // 0..6
-        "travel", "rent_share", "utilities", "subscriptions", "shopping_gifts", "other"};          // 7..12
+        "food", "transportation", "entertainment", "travel", "books", "childcare",              // 0..5
+        "clothes", "subscriptions", "groceries", "utilities", "other"};                         // 6..10
     return (c >= 0 && c < NUM_CATEGORIES) ? names[c] : "unknown";   // guard against a bad number
 }                                                                   // end of categoryName
 
@@ -54,14 +54,14 @@ struct Txn {                                                        // one recor
     int32_t id;                                                     // unique transaction number: 0, 1, 2, ...
     int32_t from_cuny;                                              // CUNY ID (24000000..24999999) of the person who owes the money
     int32_t to_cuny;                                                // CUNY ID of the person who is owed the money (never equal to from_cuny)
-    int32_t cat;                                                    // category number 0..12 (see categoryName)
+    int32_t cat;                                                    // category number 0..10 (see categoryName)
 };                                                                  // end of the Txn definition
 static_assert(sizeof(Txn) == 32, "Txn must be 32 bytes");           // compile-time check: 8+8+4+4+4+4 = 32 bytes with no hidden padding
 
 // Small block written at the start of the data file.
 struct Header {                                                     // describes the data that follows it
-    uint32_t magic = 0x434D4632;                                    // signature ("CMF2") so we can tell this is our file type
-    uint32_t version = 2;                                           // file format version
+    uint32_t magic = 0x434D4633;                                    // signature ("CMF3") so we can tell this is our file type
+    uint32_t version = 3;                                           // file format version
     uint64_t n = 0;                                                 // how many transactions follow the header
     uint32_t people = 0;                                            // how many different CUNY IDs the generator used
     uint32_t mode = 0;                                              // 0 = friend groups, 1 = random pairs
@@ -80,7 +80,7 @@ inline void saveTxns(const std::string& path, const Header& h, const std::vector
 inline std::vector<Txn> loadTxns(const std::string& path, Header& h) {   // reads a saved file back into memory
     FILE* f = std::fopen(path.c_str(), "rb");                       // open the file for reading in binary mode
     if (!f) throw std::runtime_error("cannot open " + path);        // stop with a message if the file is missing
-    if (std::fread(&h, sizeof h, 1, f) != 1 || h.magic != 0x434D4632)   // read the header and check the signature
+    if (std::fread(&h, sizeof h, 1, f) != 1 || h.magic != 0x434D4633)   // read the header and check the signature
         throw std::runtime_error("bad file header (regenerate the data with the current generate program)");   // wrong or old file type
     std::vector<Txn> v(h.n);                                        // make room for exactly n records
     if (std::fread(v.data(), sizeof(Txn), v.size(), f) != v.size()) // read all records and check that we got every one

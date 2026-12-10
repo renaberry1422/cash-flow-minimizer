@@ -1,0 +1,5 @@
+bin/
+data/
+*.exe
+*.bin
+generate
